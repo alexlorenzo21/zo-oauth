@@ -54,12 +54,16 @@
         .copy-btn.copied { background: #2ecc71; }
         .instructions { margin-top: 20px; color: #999; font-size: 0.85em; line-height: 1.5; }
         .error { color: #e74c3c; margin: 20px 0; }
+        .redirect-status { color: #4ecca3; margin: 16px 0; font-size: 0.95em; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>Zo Risk Manager</h1>
         <p class="subtitle">Tradovate Authorization</p>
+        <div id="redirecting" style="display:none;">
+            <p class="redirect-status">Sending code to NinjaTrader...</p>
+        </div>
         <div id="success" style="display:none;">
             <p>Authorization successful. Copy this code and paste it into NinjaTrader:</p>
             <div class="code-box" id="codeDisplay"></div>
@@ -78,9 +82,30 @@
         var params = new URLSearchParams(window.location.search);
         var code = params.get('code');
         var error = params.get('error');
+        var LOCALHOST_CALLBACK = 'http://localhost:52845/zo-oauth/callback/';
+
         if (code) {
-            document.getElementById('success').style.display = 'block';
-            document.getElementById('codeDisplay').textContent = code;
+            // Try auto-redirect to localhost listener first
+            document.getElementById('redirecting').style.display = 'block';
+            fetch(LOCALHOST_CALLBACK + '?code=' + encodeURIComponent(code), { mode: 'no-cors' })
+                .then(function() {
+                    // no-cors won't give us the response, but if it didn't throw, the request was sent
+                    document.getElementById('redirecting').innerHTML =
+                        '<p class="redirect-status" style="color:#2ecc71;">Code sent to NinjaTrader! You can close this tab.</p>';
+                })
+                .catch(function() {
+                    // Listener not running — show manual copy fallback
+                    showManualCopy();
+                });
+
+            // Fallback: if no response after 3 seconds, show manual copy
+            setTimeout(function() {
+                if (document.getElementById('success').style.display === 'none' &&
+                    document.getElementById('redirecting').style.display !== 'none' &&
+                    !document.getElementById('redirecting').innerHTML.includes('2ecc71')) {
+                    showManualCopy();
+                }
+            }, 3000);
         } else if (error) {
             document.getElementById('error').style.display = 'block';
             document.getElementById('errorMsg').textContent = 'Authorization failed: ' + (params.get('error_description') || error);
@@ -88,6 +113,13 @@
             document.getElementById('error').style.display = 'block';
             document.getElementById('errorMsg').textContent = 'No authorization code received. Please try again.';
         }
+
+        function showManualCopy() {
+            document.getElementById('redirecting').style.display = 'none';
+            document.getElementById('success').style.display = 'block';
+            document.getElementById('codeDisplay').textContent = code;
+        }
+
         function copyCode() {
             navigator.clipboard.writeText(code).then(function() {
                 var btn = document.getElementById('copyBtn');
